@@ -58,11 +58,11 @@ async function iaJSON(env, mensajes, opc) {
 }
 
 // ---------- navegador ----------
-async function conNavegador(env, fn) {
+async function conNavegador(env, fn, { nueva = false } = {}) {
   await controlarTope(env);
   const t0 = Date.now();
   let browser;
-  try {
+  if (!nueva) try {
     const libres = (await puppeteer.sessions(env.BROWSER)).filter(s => !s.connectionId);
     for (const s of libres) { try { browser = await puppeteer.connect(env.BROWSER, s.sessionId); break; } catch {} }
   } catch {}
@@ -176,8 +176,13 @@ async function buscarEn(page, q, n = 10, pais = "AR") {
   })));
   return [...r, ...limpiar(b.map(x => ({ ...x, url: decodificarBing(x.url) })))].slice(0, n);
 }
-async function buscar(env, { q, n = 10, pais = "AR" }) {
-  return conNavegador(env, page => buscarEn(page, q, n, pais));
+async function buscar(env, { q, n = 10, pais = "AR", depurar = false }) {
+  return conNavegador(env, async page => {
+    const r = await buscarEn(page, q, n, pais);
+    if (!depurar) return r;
+    const d = await textoDePagina(page, 800).catch(e => ({ error: String(e) }));
+    return { resultados: r, ultima_pagina: { url: d.url, titulo: d.titulo, texto: d.texto } };
+  }, { nueva: depurar });
 }
 
 // ---------- agente web ----------
