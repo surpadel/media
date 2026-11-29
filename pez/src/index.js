@@ -141,7 +141,7 @@ function relevante(x, q) {
   if (!claves.length) return true;
   const t = sinTildes(`${x.titulo} ${x.resumen} ${x.url}`);
   const hits = claves.filter(w => t.includes(w.slice(0, Math.max(4, w.length - 2)))).length;
-  return hits >= Math.min(2, claves.length);
+  return hits >= Math.min(2, Math.max(1, Math.ceil(claves.length / 2)));
 }
 async function buscarEn(page, q, n = 10, pais = "AR") {
   const vistos = new Set();
