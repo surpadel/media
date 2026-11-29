@@ -161,7 +161,7 @@ async function tinyfishLeer(env, url, max) {
 }
 async function tinyfishAgente(env, { url, objetivo, max_pasos = 25 }) {
   await controlarTope(env, "tinyfish");
-  const r = await fetch("https://agent.tinyfish.ai/v1/automation/run-async", { method: "POST", headers: { "X-API-Key": env.TINYFISH_API_KEY, "content-type": "application/json" }, body: JSON.stringify({ url, goal: objetivo, agent_config: { max_steps: max_pasos } }) });
+  const r = await fetch("https://agent.tinyfish.ai/v1/automation/run-async", { method: "POST", headers: { "X-API-Key": env.TINYFISH_API_KEY, "content-type": "application/json" }, body: JSON.stringify({ url, goal: objetivo }) }); // max_steps propio es beta en TinyFish: no se manda
   const d = await r.json().catch(() => ({}));
   if (!d.run_id) throw new Error("TinyFish Agent: " + JSON.stringify(d).slice(0, 300));
   const t0 = Date.now();
