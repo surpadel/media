@@ -78,11 +78,21 @@ async function ir(page, url) {
   catch { await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => {}); }
   await new Promise(r => setTimeout(r, 800));
 }
+async function evalSeguro(page, fn, ...args) {
+  for (let i = 0; ; i++) {
+    try { return await page.evaluate(fn, ...args); }
+    catch (e) {
+      if (i >= 3 || !/context was destroyed|Cannot find context|detached|navigat/i.test(String(e.message || e))) throw e;
+      await page.waitForNavigation({ timeout: 5000 }).catch(() => {});
+      await new Promise(r => setTimeout(r, 1500));
+    }
+  }
+}
 async function textoDePagina(page, max = 15000) {
-  return page.evaluate((max) => {
+  return evalSeguro(page, (max) => {
     const sacar = el => { el.querySelectorAll("script,style,noscript,svg,iframe").forEach(n => n.remove()); return el; };
     const raiz = sacar((document.querySelector("main, article, [role=main]") || document.body).cloneNode(true));
-    const texto = (raiz.innerText || "").replace(/\n{3,}/g, "\n\n").trim();
+    const texto = (raiz.innerText || "").split("\n").map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
     const links = [...document.querySelectorAll("a[href]")].map(a => ({ t: (a.innerText || "").trim().slice(0, 80), u: a.href }))
       .filter(l => l.t && l.u.startsWith("http")).slice(0, 80);
     return { titulo: document.title, url: location.href, texto: texto.slice(0, max), largo: texto.length, links };
@@ -117,15 +127,30 @@ function decodificarBing(u) {
   } catch {}
   return u;
 }
+function decodificarYahoo(u) {
+  const m = /\/RU=([^/]+)\/RK=/.exec(u || "");
+  if (m) { try { return decodeURIComponent(m[1]); } catch {} }
+  return u;
+}
 async function buscarEn(page, q, n = 10, pais = "AR") {
-  await ir(page, `https://www.bing.com/search?q=${encodeURIComponent(q)}&setlang=es&cc=${pais}&count=${Math.min(n + 5, 30)}`);
-  const r = await page.evaluate(() => [...document.querySelectorAll("li.b_algo")].map(li => ({
-    titulo: li.querySelector("h2")?.innerText?.trim(),
-    url: li.querySelector("h2 a")?.href,
-    resumen: (li.querySelector(".b_caption p, .b_lineclamp2, .b_lineclamp3, .b_lineclamp4, p")?.innerText || "").trim(),
-  })).filter(x => x.url && x.titulo));
   const vistos = new Set();
-  return r.map(x => ({ ...x, url: decodificarBing(x.url) })).filter(x => !vistos.has(x.url) && vistos.add(x.url)).slice(0, n);
+  const limpiar = arr => arr.filter(x => x.url && x.titulo && /^https?:/.test(x.url) && !/(yahoo|bing|microsoft)\.com\//.test(x.url) && !vistos.has(x.url) && vistos.add(x.url));
+  // Yahoo (resultados limpios desde Cloudflare)
+  const sub = pais && pais.toUpperCase() === "AR" ? "espanol." : "";
+  await ir(page, `https://${sub}search.yahoo.com/search?p=${encodeURIComponent(q)}&n=${Math.min(n + 5, 30)}`);
+  let r = await evalSeguro(page, () => [...document.querySelectorAll("#web li .algo, #web .algo, div.algo")].map(d => {
+    const a = d.querySelector("h3 a, .compTitle a");
+    return { titulo: (d.querySelector("h3")?.innerText || a?.innerText || "").trim(), url: a?.href, resumen: (d.querySelector(".compText, p")?.innerText || "").trim() };
+  }));
+  r = limpiar(r.map(x => ({ ...x, url: decodificarYahoo(x.url) })));
+  if (r.length >= Math.min(3, n)) return r.slice(0, n);
+  // Respaldo: Bing
+  await ir(page, `https://www.bing.com/search?q=${encodeURIComponent(q)}&setlang=es&count=${Math.min(n + 5, 30)}`);
+  const b = await evalSeguro(page, () => [...document.querySelectorAll("li.b_algo")].map(li => ({
+    titulo: li.querySelector("h2")?.innerText?.trim(), url: li.querySelector("h2 a")?.href,
+    resumen: (li.querySelector(".b_caption p, p")?.innerText || "").trim(),
+  })));
+  return [...r, ...limpiar(b.map(x => ({ ...x, url: decodificarBing(x.url) })))].slice(0, n);
 }
 async function buscar(env, { q, n = 10, pais = "AR" }) {
   return conNavegador(env, page => buscarEn(page, q, n, pais));
@@ -133,7 +158,7 @@ async function buscar(env, { q, n = 10, pais = "AR" }) {
 
 // ---------- agente web ----------
 async function fotoInteractiva(page) {
-  return page.evaluate(() => {
+  return evalSeguro(page, () => {
     document.querySelectorAll("[data-pez]").forEach(e => e.removeAttribute("data-pez"));
     const sel = "a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=tab],[role=option],[role=menuitem],[role=checkbox],[onclick],summary,label[for]";
     const out = []; let i = 0;
@@ -151,7 +176,7 @@ async function fotoInteractiva(page) {
       out.push(`[${i}] <${tag}${extra}> ${txt}`); i++;
       if (i >= 150) break;
     }
-    const txt = (document.body.innerText || "").replace(/\n{3,}/g, "\n\n").slice(0, 5000);
+    const txt = (document.body.innerText || "").split("\n").map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n").slice(0, 5000);
     return { url: location.href, titulo: document.title, elementos: out.join("\n"), texto: txt };
   });
 }
