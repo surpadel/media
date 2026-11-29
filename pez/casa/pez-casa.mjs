@@ -75,8 +75,10 @@ const BUSCAR_JS = (d) => {
 };
 const TEXTO_JS = () => (document.body.innerText || "").split("\n").map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n").slice(0, 12000);
 
-const rellenar = (t, vars = {}) => String(t ?? "").replace(/\{(\w+)(\|[u+-])?\}/g, (m, k, mod) => {
+const rellenar = (t, vars = {}) => String(t ?? "").replace(/\{(\w+)(\|[uw_+-])?\}/g, (m, k, mod) => {
   if (!(k in vars)) return m; const v = String(vars[k]);
+  if (mod === "|w") return encodeURIComponent(v.replace(/\s+/g, "_"));
+  if (mod === "|_") return v.replace(/\s+/g, "_");
   return mod === "|u" ? encodeURIComponent(v) : mod === "|-" ? v.replace(/\s+/g, "-") : mod === "|+" ? v.replace(/\s+/g, "+") : v;
 });
 

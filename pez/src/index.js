@@ -38,7 +38,7 @@ async function hash(s) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(s)));
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("").slice(0, 16);
 }
-const rellenar = (t, vars = {}) => String(t ?? "").replace(/\{(\w+)(\|[u+-])?\}/g, (m, k, mod) => (k in vars ? (mod === "|u" ? encodeURIComponent(String(vars[k])) : mod === "|-" ? String(vars[k]).replace(/\s+/g, "-") : mod === "|+" ? String(vars[k]).replace(/\s+/g, "+") : String(vars[k])) : m));
+const rellenar = (t, vars = {}) => String(t ?? "").replace(/\{(\w+)(\|[uw_+-])?\}/g, (m, k, mod) => (k in vars ? aplicarMod(vars[k], mod || "") : m));
 
 // costo de la tarea en curso (cada tarea corre en su propio contexto)
 const costoCtx = new AsyncLocalStorage();
@@ -456,7 +456,7 @@ function plantillar(texto, vars) {
   let t = String(texto ?? "");
   for (const [k, v] of Object.entries(vars || {})) {
     const sv = String(v); if (sv.length < 2) continue;
-    const formas = [[encodeURIComponent(sv), "|u"], [sv.replace(/\s+/g, "-"), "|-"], [sv.replace(/\s+/g, "+"), "|+"], [sv, ""]];
+    const formas = [[encodeURIComponent(sv.replace(/\s+/g, "_")), "|w"], [encodeURIComponent(sv), "|u"], [sv.replace(/\s+/g, "_"), "|_"], [sv.replace(/\s+/g, "-"), "|-"], [sv.replace(/\s+/g, "+"), "|+"], [sv, ""]];
     for (const [f, mod] of formas) {
       for (const g of [f, f.toLowerCase()]) if (g && t.includes(g)) t = t.split(g).join(`{${k}${(g === sv || g === sv.toLowerCase()) && mod !== "" && f === sv ? "" : mod}}`);
     }
@@ -465,13 +465,15 @@ function plantillar(texto, vars) {
 }
 function aplicarMod(v, mod) {
   const sv = String(v);
+  if (mod === "|w") return encodeURIComponent(sv.replace(/\s+/g, "_"));
+  if (mod === "|_") return sv.replace(/\s+/g, "_");
   if (mod === "|u") return encodeURIComponent(sv);
   if (mod === "|-") return sv.replace(/\s+/g, "-");
   if (mod === "|+") return sv.replace(/\s+/g, "+");
   return sv;
 }
 function rellenarUrl(t, vars) {
-  return String(t ?? "").replace(/\{(\w+)(\|[u+-])?\}/g, (m, k, mod) => (k in vars ? aplicarMod(vars[k], mod || "") : m));
+  return String(t ?? "").replace(/\{(\w+)(\|[uw_+-])?\}/g, (m, k, mod) => (k in vars ? aplicarMod(vars[k], mod || "") : m));
 }
 async function guardarReceta(env, id, entrada, acciones, urlFinal, resultado, donde) {
   const vars = entrada.variables || {};
