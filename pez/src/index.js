@@ -441,6 +441,13 @@ async function extraerFinal(env, objetivo, texto, forma) {
   const r = await iaJSON(env, [{ role: "system", content: "Extraés datos de páginas web. Respondé SOLO JSON. Nunca inventes: si un dato no está, null." }, { role: "user", content: `OBJETIVO: ${objetivo}\n${forma ? `Devolvé el resultado con esta misma forma (mismas claves): ${forma}\n` : ""}Devolvé {"resultado": ...}.\n\nPÁGINA:\n${texto}` }], { nivel: 0, max: 3000 });
   return r && typeof r === "object" && "resultado" in r ? r.resultado : r;
 }
+// Un resultado sin ningún dato (todo null o vacío) no sirve: cuenta como falla.
+function vacio(r) {
+  if (r == null || r === "") return true;
+  if (Array.isArray(r)) return r.length === 0 || r.every(vacio);
+  if (typeof r === "object") { const v = Object.values(r); return v.length === 0 || v.every(vacio); }
+  return false;
+}
 function formaDe(res) {
   if (Array.isArray(res)) return JSON.stringify(res.slice(0, 1)) + ` (array, había ${res.length})`;
   if (res && typeof res === "object") return JSON.stringify(Object.fromEntries(Object.keys(res).map(k => [k, "..."])));
@@ -518,7 +525,7 @@ async function reproducirReceta(env, receta, entrada) {
       const d = await leerInteligente(env, { url, max: 12000 });
       if (!d.muro && d.largo > 500 && contieneVars(d.titulo + "\n" + d.texto, vars)) {
         const resultado = await extraerFinal(env, objetivo, d.texto + (d.datos ? "\n\nDATOS:\n" + JSON.stringify(d.datos).slice(0, 8000) : ""), forma);
-        if (resultado && !resultado.error) return { resultado, url_final: d.url, via: "receta_directa" };
+        if (resultado && !resultado.error && !vacio(resultado)) return { resultado, url_final: d.url, via: "receta_directa" };
       }
     } catch {}
   }
@@ -537,7 +544,7 @@ async function reproducirReceta(env, receta, entrada) {
     if (d.muro) throw new Error("receta: el sitio pidió verificación");
     if (!contieneVars(d.titulo + "\n" + d.texto, vars)) throw new Error("receta: la página final no corresponde a lo pedido");
     const resultado = await extraerFinal(env, objetivo, d.texto, forma);
-    if (!resultado || resultado.error) throw new Error("receta: no salió el resultado");
+    if (!resultado || resultado.error || vacio(resultado)) throw new Error("receta: no salió el resultado");
     return { resultado, url_final: page.url(), via: "receta" };
   });
 }
@@ -591,7 +598,7 @@ async function agenteWeb(env, tarea) {
     return r;
   }
   // 3) aprender receta
-  if (e.aprender !== false && r.resultado && !r.resultado.error && !r.incompleto && r.acciones?.length && contieneVars(r.texto_final || "", vars)) {
+  if (e.aprender !== false && r.resultado && !r.resultado.error && !vacio(r.resultado) && !r.incompleto && r.acciones?.length && contieneVars(r.texto_final || "", vars)) {
     await guardarReceta(env, idR, e, podarAcciones(r.acciones), r.url_final, r.resultado, "nube");
     r.receta = idR;
   }

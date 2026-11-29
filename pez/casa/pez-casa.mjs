@@ -126,7 +126,8 @@ async function porReceta(page, t) {
   if (MURO.test(texto.slice(0, 3000))) throw new Error("verificación anti-bot");
   if (!contieneVars(texto, vars)) throw new Error("la página final no corresponde a lo pedido");
   const { resultado } = await api("extraer", { objetivo: t.objetivo, texto, forma: t.receta.forma });
-  if (!resultado || resultado.error) throw new Error("sin resultado");
+  const vacio = r => r == null || r === "" || (Array.isArray(r) ? r.length === 0 || r.every(vacio) : typeof r === "object" ? Object.values(r).every(vacio) : false);
+  if (!resultado || resultado.error || vacio(resultado)) throw new Error("sin resultado");
   return { resultado, url_final: page.url(), via: "casa_receta", pasos: [], acciones: null };
 }
 
