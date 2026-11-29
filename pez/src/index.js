@@ -61,12 +61,8 @@ async function iaJSON(env, mensajes, opc) {
 async function conNavegador(env, fn, { nueva = false } = {}) {
   await controlarTope(env);
   const t0 = Date.now();
-  let browser;
-  if (!nueva) try {
-    const libres = (await puppeteer.sessions(env.BROWSER)).filter(s => !s.connectionId);
-    for (const s of libres) { try { browser = await puppeteer.connect(env.BROWSER, s.sessionId); break; } catch {} }
-  } catch {}
-  if (!browser) browser = await puppeteer.launch(env.BROWSER, { keep_alive: 120000 });
+  // Siempre un navegador limpio: reutilizar sesiones acumula cookies y los buscadores la marcan como bot.
+  const browser = await puppeteer.launch(env.BROWSER, { keep_alive: 60000 });
   const page = await browser.newPage();
   try {
     await page.setUserAgent(UA);
@@ -75,7 +71,7 @@ async function conNavegador(env, fn, { nueva = false } = {}) {
     return await fn(page, browser);
   } finally {
     try { await page.close(); } catch {}
-    try { browser.disconnect(); } catch {}
+    try { await browser.close(); } catch {}
     await sumarUso(env, "navegador_seg", (Date.now() - t0) / 1000);
   }
 }
@@ -304,6 +300,7 @@ async function investigar(env, tarea) {
     }
   });
   const usadas = fuentes.filter(f => f.texto);
+  if (!usadas.length) throw new Error(`no se pudo leer ninguna fuente (resultados de búsqueda: ${fuentes.length})`);
   const contexto = usadas.map((f, i) => `[${i + 1}] ${f.titulo} — ${f.url}\n${f.texto}`).join("\n\n---\n\n").slice(0, 60000);
   const informe = await ia(env, [
     { role: "system", content: "Sos un investigador riguroso. Escribí en español rioplatense neutro, claro y directo. Usá SOLO la información de las fuentes; citá con [n]. Si algo no está en las fuentes, decilo. Si las fuentes se contradicen, mostralo." },
