@@ -478,7 +478,7 @@ function rellenarUrl(t, vars) {
 async function guardarReceta(env, id, entrada, acciones, urlFinal, resultado, donde) {
   const vars = entrada.variables || {};
   const plantillaFinal = plantillar(urlFinal, vars);
-  const url_directa = Object.keys(vars).length && /\{\w+\}/.test(plantillaFinal) ? plantillaFinal : null;
+  const url_directa = Object.keys(vars).length && /\{\w+(\|[uw_+-])?\}/.test(plantillaFinal) ? plantillaFinal : null;
   const accs = acciones.map(a => ({ ...a, texto: a.texto != null ? plantillar(a.texto, vars) : a.texto, url: a.url ? plantillar(a.url, vars) : a.url }));
   await env.DB.prepare(`INSERT INTO recetas (id,dominio,objetivo,url_inicio,acciones,url_directa,forma,donde,usos,fallos,activa,creada,actualizada) VALUES (?,?,?,?,?,?,?,?,0,0,1,?,?)
     ON CONFLICT(id) DO UPDATE SET acciones=excluded.acciones, url_directa=excluded.url_directa, forma=excluded.forma, donde=excluded.donde, fallos=0, activa=1, actualizada=excluded.actualizada`)
