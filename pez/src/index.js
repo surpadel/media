@@ -390,8 +390,10 @@ async function decidir(env, datos, nivel) {
 }
 // Lleva la cuenta de si el agente está trabado, para subir un escalón de modelo.
 function nuevoControl(env) { return { nivel: 0, atascos: 0, ultimaAccion: "", firma: "", max: nivelMax(env) }; }
-function actualizarControl(ctl, a, res, firmaPagina) {
+function actualizarControl(ctl, a, res, firmaPagina, n, max_pasos) {
   const firmaAccion = `${a.accion}|${a.indice}|${a.texto}|${a.url}`;
+  // "volver" o pasar la mitad de los pasos sin terminar = el modelo se está perdiendo
+  if ((a.accion === "volver" || n === Math.ceil(max_pasos / 2)) && ctl.nivel < ctl.max) { ctl.nivel++; ctl.atascos = 0; ctl.ultimaAccion = firmaAccion; ctl.firma = firmaPagina; return true; }
   let malo = !!a._invalida || /no existe|error|no encontrada/.test(res) || firmaAccion === ctl.ultimaAccion;
   if (!malo && !["esperar", "mirar", "terminar"].includes(a.accion) && firmaPagina === ctl.firma) malo = true;
   ctl.ultimaAccion = firmaAccion; ctl.firma = firmaPagina;
@@ -446,6 +448,27 @@ function formaDe(res) {
 }
 
 // --- recetas ---
+// La página final tiene que hablar de lo que se pidió (los valores de las variables). Evita que una
+// receta equivocada devuelva datos de otra cosa sin avisar.
+function contieneVars(texto, vars) {
+  const t = sinTildes(texto);
+  for (const v of Object.values(vars || {})) {
+    const palabras = sinTildes(v).split(/[^a-z0-9ñ]+/).filter(w => w.length > 2 && !["del", "las", "los", "para"].includes(w));
+    if (!palabras.length) continue;
+    const ok = palabras.filter(w => t.includes(w)).length;
+    if (ok / palabras.length < 0.75) return false;
+  }
+  return true;
+}
+// Saca idas y vueltas: una acción seguida de "volver" no aporta.
+function podarAcciones(acc) {
+  const out = [];
+  for (const a of acc) {
+    if (a.accion === "volver") { out.pop(); continue; }
+    out.push(a);
+  }
+  return out.filter(a => !["esperar", "scroll"].includes(a.accion) || out.length < 3);
+}
 async function idReceta(entrada) {
   if (entrada.receta) return "r-" + String(entrada.receta).toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return "r-" + await hash(dominio(entrada.url || "") + "|" + sinTildes(entrada.objetivo).replace(/\s+/g, " ").trim());
@@ -493,7 +516,7 @@ async function reproducirReceta(env, receta, entrada) {
     const url = rellenarUrl(receta.url_directa, vars);
     try {
       const d = await leerInteligente(env, { url, max: 12000 });
-      if (!d.muro && d.largo > 500) {
+      if (!d.muro && d.largo > 500 && contieneVars(d.titulo + "\n" + d.texto, vars)) {
         const resultado = await extraerFinal(env, objetivo, d.texto + (d.datos ? "\n\nDATOS:\n" + JSON.stringify(d.datos).slice(0, 8000) : ""), forma);
         if (resultado && !resultado.error) return { resultado, url_final: d.url, via: "receta_directa" };
       }
@@ -512,6 +535,7 @@ async function reproducirReceta(env, receta, entrada) {
     }
     const d = await textoDePagina(page, 12000);
     if (d.muro) throw new Error("receta: el sitio pidió verificación");
+    if (!contieneVars(d.titulo + "\n" + d.texto, vars)) throw new Error("receta: la página final no corresponde a lo pedido");
     const resultado = await extraerFinal(env, objetivo, d.texto, forma);
     if (!resultado || resultado.error) throw new Error("receta: no salió el resultado");
     return { resultado, url_final: page.url(), via: "receta" };
@@ -567,11 +591,11 @@ async function agenteWeb(env, tarea) {
     return r;
   }
   // 3) aprender receta
-  if (e.aprender !== false && r.resultado && !r.resultado.error && !r.incompleto && r.acciones?.length) {
-    await guardarReceta(env, idR, e, r.acciones, r.url_final, r.resultado, "nube");
+  if (e.aprender !== false && r.resultado && !r.resultado.error && !r.incompleto && r.acciones?.length && contieneVars(r.texto_final || "", vars)) {
+    await guardarReceta(env, idR, e, podarAcciones(r.acciones), r.url_final, r.resultado, "nube");
     r.receta = idR;
   }
-  delete r.acciones;
+  delete r.acciones; delete r.texto_final;
   return r;
 }
 
@@ -596,7 +620,8 @@ async function agenteNube(env, tarea, { url, objetivo, max_pasos }) {
           pasos.push({ n, nivel: ESCALERA[ctl.nivel], ...a });
           await guardarPasos(env, tarea.id, pasos);
           const bloq = !!(a.resultado && a.resultado.bloqueado);
-          return { bloqueado: bloq, resultado: a.resultado ?? null, url_final: page.url(), pasos: n, acciones, captura: tarea.entrada.captura === false ? null : await guardarCaptura(env, page, `pez/capturas/${tarea.id}.png`) };
+          const fin = await textoDePagina(page, 20000).catch(() => ({ titulo: "", texto: "" }));
+          return { bloqueado: bloq, resultado: a.resultado ?? null, url_final: page.url(), pasos: n, acciones, texto_final: fin.titulo + "\n" + fin.texto, captura: tarea.entrada.captura === false ? null : await guardarCaptura(env, page, `pez/capturas/${tarea.id}.png`) };
         }
         if (a.accion === "mirar") {
           res = "vi: " + (await mirar(env, await page.screenshot({ type: "png" }), a.texto || "Describí qué se ve en pantalla y qué opciones hay.")).slice(0, 600);
@@ -610,7 +635,7 @@ async function agenteNube(env, tarea, { url, objetivo, max_pasos }) {
       if (res === "ok" && a.accion !== "mirar") acciones.push({ accion: a.accion, el: desc, texto: a.texto, url: a.url, enter: a.enter });
       historial.push(`${n}. ${a.accion}${a.indice != null ? ` [${a.indice}]` : ""}${a.texto ? ` "${String(a.texto).slice(0, 40)}"` : ""}${a.url ? ` ${a.url}` : ""} → ${res.slice(0, 300)} (${(a.pensamiento || "").slice(0, 80)})`);
       const firma = await hash(foto.url + foto.elementos + foto.texto.slice(0, 1000));
-      const subio = actualizarControl(ctl, a, res, firma);
+      const subio = actualizarControl(ctl, a, res, firma, n, max_pasos);
       pasos.push({ n, nivel: ESCALERA[ctl.nivel], accion: a.accion, indice: a.indice, texto: a.texto, url: a.url, pensamiento: a.pensamiento, res: res.slice(0, 300), ...(subio ? { escalo: true } : {}) });
       if (subio) historial.push(`(pez subió al modelo ${ESCALERA[ctl.nivel]} porque el anterior se trababa)`);
       if (n % 3 === 0) await guardarPasos(env, tarea.id, pasos);
@@ -816,7 +841,7 @@ async function casaHttp(req, env, p, body) {
       return json({ ok: true, escalado: "tinyfish" });
     }
     if (!body.bloqueado && body.resultado && !body.resultado.error && body.acciones?.length && e.aprender !== false)
-      await guardarReceta(env, await idReceta(e), e, body.acciones, body.url_final, body.resultado, "casa");
+      await guardarReceta(env, await idReceta(e), e, podarAcciones(body.acciones), body.url_final, body.resultado, "casa");
     await env.DB.prepare("UPDATE tareas SET estado=?, resultado=?, pasos=?, actualizada=? WHERE id=?").bind(body.bloqueado ? "fallido" : "listo", JSON.stringify(r), JSON.stringify(body.pasos || []), ahora(), body.id).run();
     return json({ ok: true });
   }

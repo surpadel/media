@@ -73,6 +73,15 @@ const BUSCAR_JS = (d) => {
   el.setAttribute("data-pez-r", "1");
   return true;
 };
+const sinTildes = x => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function contieneVars(texto, vars) {
+  const tx = sinTildes(texto);
+  for (const v of Object.values(vars || {})) {
+    const p = sinTildes(v).split(/[^a-z0-9ñ]+/).filter(w => w.length > 2 && !["del", "las", "los", "para"].includes(w));
+    if (p.length && p.filter(w => tx.includes(w)).length / p.length < 0.75) return false;
+  }
+  return true;
+}
 const TEXTO_JS = () => (document.body.innerText || "").split("\n").map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n").slice(0, 12000);
 
 const rellenar = (t, vars = {}) => String(t ?? "").replace(/\{(\w+)(\|[uw_+-])?\}/g, (m, k, mod) => {
@@ -115,6 +124,7 @@ async function porReceta(page, t) {
   }
   const texto = await page.evaluate(TEXTO_JS);
   if (MURO.test(texto.slice(0, 3000))) throw new Error("verificación anti-bot");
+  if (!contieneVars(texto, vars)) throw new Error("la página final no corresponde a lo pedido");
   const { resultado } = await api("extraer", { objetivo: t.objetivo, texto, forma: t.receta.forma });
   if (!resultado || resultado.error) throw new Error("sin resultado");
   return { resultado, url_final: page.url(), via: "casa_receta", pasos: [], acciones: null };
@@ -155,7 +165,7 @@ async function porAgente(page, t) {
     const firmaA = `${a.accion}|${a.indice}|${a.texto}|${a.url}`, firmaP = foto.url + foto.elementos + foto.texto.slice(0, 1000);
     const malo = !!a._invalida || /no existe|error|no encontrada/.test(res) || firmaA === ultima || (!["esperar", "mirar"].includes(a.accion) && firmaP === firmaPrev);
     ultima = firmaA; firmaPrev = firmaP; atascos = malo ? atascos + 1 : 0;
-    if (atascos >= 2 && nivel < ESCALONES) { nivel++; atascos = 0; historial.push("(pez subió de modelo porque se trababa)"); }
+    if (((atascos >= 2) || a.accion === "volver" || n === Math.ceil(t.max_pasos / 2)) && nivel < ESCALONES) { nivel++; atascos = 0; historial.push("(pez subió de modelo porque se trababa)"); }
   }
   const texto = await page.evaluate(TEXTO_JS);
   const { resultado } = await api("extraer", { objetivo: t.objetivo, texto });
