@@ -132,18 +132,36 @@ function decodificarYahoo(u) {
   if (m) { try { return decodeURIComponent(m[1]); } catch {} }
   return u;
 }
+const sinTildes = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const VACIAS = new Set("para como cual cuales donde sobre entre desde hasta este esta estos estas that with from what which precio precios 2024 2025 2026 2027".split(" "));
+function relevante(x, q) {
+  const claves = sinTildes(q).split(/[^a-z0-9ñ]+/).filter(w => w.length > 3 && !VACIAS.has(w));
+  if (!claves.length) return true;
+  const t = sinTildes(`${x.titulo} ${x.resumen} ${x.url}`);
+  const hits = claves.filter(w => t.includes(w.slice(0, Math.max(4, w.length - 2)))).length;
+  return hits >= Math.min(2, claves.length);
+}
 async function buscarEn(page, q, n = 10, pais = "AR") {
   const vistos = new Set();
-  const limpiar = arr => arr.filter(x => x.url && x.titulo && /^https?:/.test(x.url) && !/(yahoo|bing|microsoft)\.com\//.test(x.url) && !vistos.has(x.url) && vistos.add(x.url));
+  const limpiar = arr => arr.filter(x => x.url && x.titulo && /^https?:/.test(x.url) && !/(yahoo|bing|microsoft)\.com\//.test(x.url) && relevante(x, q) && !vistos.has(x.url) && vistos.add(x.url));
   // Yahoo (resultados limpios desde Cloudflare)
   const sub = pais && pais.toUpperCase() === "AR" ? "espanol." : "";
   await ir(page, `https://${sub}search.yahoo.com/search?p=${encodeURIComponent(q)}&n=${Math.min(n + 5, 30)}`);
   let r = await evalSeguro(page, () => [...document.querySelectorAll("#web li .algo, #web .algo, div.algo")].map(d => {
     const a = d.querySelector("h3 a, .compTitle a");
-    return { titulo: (d.querySelector("h3")?.innerText || a?.innerText || "").trim(), url: a?.href, resumen: (d.querySelector(".compText, p")?.innerText || "").trim() };
+    return { titulo: (d.querySelector("h3")?.innerText || a?.innerText || "").trim().split("\n").pop().trim(), url: a?.href, resumen: (d.querySelector(".compText, p")?.innerText || "").trim() };
   }));
   r = limpiar(r.map(x => ({ ...x, url: decodificarYahoo(x.url) })));
   if (r.length >= Math.min(3, n)) return r.slice(0, n);
+  if (sub) {
+    await ir(page, `https://search.yahoo.com/search?p=${encodeURIComponent(q)}&n=${Math.min(n + 5, 30)}`);
+    const r2 = await evalSeguro(page, () => [...document.querySelectorAll("div.algo")].map(d => {
+      const a = d.querySelector("h3 a, .compTitle a");
+      return { titulo: (d.querySelector("h3")?.innerText || "").trim().split("\n").pop().trim(), url: a?.href, resumen: (d.querySelector(".compText, p")?.innerText || "").trim() };
+    }));
+    r = [...r, ...limpiar(r2.map(x => ({ ...x, url: decodificarYahoo(x.url) })))];
+    if (r.length >= Math.min(3, n)) return r.slice(0, n);
+  }
   // Respaldo: Bing
   await ir(page, `https://www.bing.com/search?q=${encodeURIComponent(q)}&setlang=es&count=${Math.min(n + 5, 30)}`);
   const b = await evalSeguro(page, () => [...document.querySelectorAll("li.b_algo")].map(li => ({
