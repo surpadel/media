@@ -160,6 +160,8 @@ async function tinyfishLeer(env, url, max) {
   return { ok: true, titulo: x.title, url: x.final_url || url, texto: String(x.text || "").slice(0, max), largo: String(x.text || "").length, via: "tinyfish" };
 }
 async function tinyfishAgente(env, { url, objetivo, max_pasos = 25 }) {
+  const no = await env.DB.prepare("SELECT valor FROM config WHERE clave=?").bind("tinyfish_no:" + dominio(url)).first();
+  if (no) throw new Error(`TinyFish ya falló en ${dominio(url)} (pide login): no se vuelve a pagar. Usar pez-casa con la sesión iniciada.`);
   await controlarTope(env, "tinyfish");
   const r = await fetch("https://agent.tinyfish.ai/v1/automation/run-async", { method: "POST", headers: { "X-API-Key": env.TINYFISH_API_KEY, "content-type": "application/json" }, body: JSON.stringify({ url, goal: objetivo }) }); // max_steps propio es beta en TinyFish: no se manda
   const d = await r.json().catch(() => ({}));
@@ -175,6 +177,12 @@ async function tinyfishAgente(env, { url, objetivo, max_pasos = 25 }) {
   const usd = pasos * TINYFISH_USD_PASO;
   costo().tinyfish_usd += usd; await sumarUso(env, "tinyfish_usd", usd); via("tinyfish_agente");
   if (run.status !== "COMPLETED") return { resultado: { error: `TinyFish terminó en ${run.status || "sin respuesta"}` }, run_id: d.run_id, via: "tinyfish_agente" };
+  const texto = typeof run.result === "string" ? run.result : typeof run.result?.result === "string" ? run.result.result : "";
+  if (texto && /no se pud|could not|unable to|couldn.t|inicio de sesi|requires? (a )?log ?in|credencial|credentials|captcha/i.test(texto) && texto.length < 1500) {
+    // TinyFish no pudo (típico: login obligatorio). Se anota el sitio para no volver a pagar ahí.
+    if (/inicio de sesi|log ?in|credencial|credentials/i.test(texto)) await env.DB.prepare("INSERT OR REPLACE INTO config (clave, valor) VALUES (?, ?)").bind("tinyfish_no:" + dominio(url), JSON.stringify({ motivo: texto.slice(0, 300), fecha: ahora() })).run();
+    return { resultado: { error: texto, bloqueado: true }, run_id: d.run_id, pasos, via: "tinyfish_agente" };
+  }
   return { resultado: run.result ?? null, run_id: d.run_id, pasos, via: "tinyfish_agente" };
 }
 
