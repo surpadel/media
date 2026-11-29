@@ -609,6 +609,7 @@ async function agenteWeb(env, tarea) {
 async function agenteNube(env, tarea, { url, objetivo, max_pasos }) {
   const pasos = [], acciones = [], historial = [];
   const ctl = nuevoControl(env);
+  ctl.nivel = Math.min({ maxima: 3, alta: 2 }[tarea.entrada.calidad] ?? 0, ctl.max);
   return conNavegador(env, async (page) => {
     await ir(page, url);
     let previa = null;
@@ -680,7 +681,7 @@ async function investigar(env, tarea) {
   const informe = await ia(env, [
     { role: "system", content: "Sos un investigador riguroso. Escribí en español rioplatense neutro, claro y directo. Usá SOLO la información de las fuentes; citá con [n]. Si algo no está en las fuentes, decilo. Si las fuentes se contradicen, mostralo." },
     { role: "user", content: `PREGUNTA: ${pregunta}\n\nFUENTES:\n${contexto}\n\nEscribí un informe en Markdown: resumen de 3-5 líneas, desarrollo con títulos, y al final la lista de fuentes usadas con su número y URL.` },
-  ], { nivel: tarea.entrada.calidad === "alta" ? 2 : 1, max: 10000 });
+  ], { nivel: { maxima: 3, alta: 2 }[tarea.entrada.calidad] ?? 1, max: 10000 });
   return { informe, fuentes: usadas.map((f, i) => ({ n: i + 1, titulo: f.titulo, url: f.url, via: f.via })), busquedas };
 }
 
