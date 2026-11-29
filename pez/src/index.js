@@ -6,6 +6,7 @@
 import puppeteer from "@cloudflare/puppeteer";
 
 const MODELO = "@cf/zai-org/glm-5.3";          // decide pasos, redacta informes
+const MODELO_RESPALDO = "@cf/openai/gpt-oss-120b";
 const MODELO_RAPIDO = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"; // extracción simple
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
@@ -33,8 +34,13 @@ async function controlarTope(env) {
 async function ia(env, mensajes, { modelo = MODELO, max = 2000 } = {}) {
   await sumarUso(env, "llamadas_ia", 1);
   const r = await env.AI.run(modelo, { messages: mensajes, max_tokens: max, temperature: 0.2 });
-  const c = r?.choices?.[0]?.message?.content ?? r?.response ?? "";
-  return typeof c === "string" ? c : JSON.stringify(c);
+  let c = r?.choices?.[0]?.message?.content ?? r?.response ?? "";
+  if (typeof c !== "string") c = JSON.stringify(c);
+  if (!c.trim() && modelo === MODELO) {
+    // GLM a veces gasta todo en razonar: un reintento con más margen y, si no, el modelo de respaldo
+    return ia(env, mensajes, { modelo: max < 12000 ? MODELO : MODELO_RESPALDO, max: Math.max(max * 2, 12000) });
+  }
+  return c;
 }
 function sacarJSON(txt) {
   if (typeof txt !== "string") return txt;
@@ -297,7 +303,7 @@ async function investigar(env, tarea) {
   const informe = await ia(env, [
     { role: "system", content: "Sos un investigador riguroso. Escribí en español rioplatense neutro, claro y directo. Usá SOLO la información de las fuentes; citá con [n]. Si algo no está en las fuentes, decilo. Si las fuentes se contradicen, mostralo." },
     { role: "user", content: `PREGUNTA: ${pregunta}\n\nFUENTES:\n${contexto}\n\nEscribí un informe en Markdown: resumen de 3-5 líneas, desarrollo con títulos, y al final la lista de fuentes usadas con su número y URL.` },
-  ], { max: 4000 });
+  ], { max: 10000 });
   return { informe, fuentes: usadas.map((f, i) => ({ n: i + 1, titulo: f.titulo, url: f.url })), busquedas: plan.busquedas };
 }
 
