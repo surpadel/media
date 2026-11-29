@@ -376,7 +376,7 @@ Respondé SOLO con un JSON con esta forma:
 - scroll: baja una pantalla ("texto":"arriba" para subir).  esperar: espera 2 s.  volver: atrás.
 - mirar: si el texto no alcanza (imágenes, mapas, gráficos), pedí ver la pantalla; poné en "texto" qué querés saber.
 - terminar: cuando cumpliste el objetivo o es imposible. En "resultado" va lo pedido (si pidieron datos, un objeto/array JSON). Si falló, {"error":"motivo"}. Si hay captcha, verificación anti-bot o un login obligatorio, {"error":"motivo","bloqueado":true}.
-Reglas: nunca inventes datos que no viste; no ingreses contraseñas, tarjetas ni datos personales que no estén en el objetivo; no hagas compras ni pagos; no intentes resolver captchas; no repitas la misma acción fallida más de 2 veces.`;
+Reglas: quedate en el sitio de la URL inicial salvo que el objetivo permita usar otros (si ese sitio te bloquea, terminá con "bloqueado":true en vez de irte a otro); nunca inventes datos que no viste; no ingreses contraseñas, tarjetas ni datos personales que no estén en el objetivo; no hagas compras ni pagos; no intentes resolver captchas; no repitas la misma acción fallida más de 2 veces.`;
 
 function armarMensajes({ objetivo, n, max_pasos, historial, foto }) {
   return [
@@ -598,7 +598,7 @@ async function agenteWeb(env, tarea) {
     return r;
   }
   // 3) aprender receta
-  if (e.aprender !== false && r.resultado && !r.resultado.error && !vacio(r.resultado) && !r.incompleto && r.acciones?.length && contieneVars(r.texto_final || "", vars)) {
+  if (e.aprender !== false && r.resultado && !r.resultado.error && !vacio(r.resultado) && !r.incompleto && r.acciones?.length && contieneVars(r.texto_final || "", vars) && dominio(r.url_final) === dominio(url)) {
     await guardarReceta(env, idR, e, podarAcciones(r.acciones), r.url_final, r.resultado, "nube");
     r.receta = idR;
   }
@@ -614,7 +614,7 @@ async function agenteNube(env, tarea, { url, objetivo, max_pasos }) {
     let previa = null;
     for (let n = 1; n <= max_pasos; n++) {
       const foto = await evalSeguro(page, FOTO_JS);
-      if (MURO.test(foto.titulo + "\n" + foto.texto.slice(0, 2000)) && n <= 3) {
+      if ((MURO.test(foto.titulo + "\n" + foto.texto.slice(0, 2000)) || MURO.test(foto.url)) && n <= 3) {
         const captura = await guardarCaptura(env, page, `pez/capturas/${tarea.id}.png`);
         await guardarPasos(env, tarea.id, pasos);
         return { bloqueado: true, resultado: { error: "el sitio pide verificación anti-bot o captcha", bloqueado: true }, url_final: page.url(), pasos: n, captura };

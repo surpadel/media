@@ -137,7 +137,7 @@ async function porAgente(page, t) {
   let nivel = 0, atascos = 0, ultima = "", firmaPrev = "", previa = null;
   for (let n = 1; n <= t.max_pasos; n++) {
     const foto = await page.evaluate(FOTO_JS);
-    if (n <= 3 && MURO.test(foto.titulo + "\n" + foto.texto.slice(0, 2000))) return { bloqueado: true, resultado: { error: "verificación anti-bot también desde casa", bloqueado: true }, url_final: page.url(), pasos };
+    if (n <= 3 && (MURO.test(foto.titulo + "\n" + foto.texto.slice(0, 2000)) || MURO.test(foto.url))) return { bloqueado: true, resultado: { error: "verificación anti-bot también desde casa", bloqueado: true }, url_final: page.url(), pasos };
     const f = { ...foto };
     if (previa && previa.url === foto.url) { if (previa.elementos === foto.elementos) f.elementos = "(sin cambios)"; if (previa.texto === foto.texto) f.texto = "(sin cambios)"; }
     previa = foto;
