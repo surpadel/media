@@ -1,0 +1,19 @@
+{
+  "name": "pez",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "browser": { "binding": "BROWSER" },
+  "ai": { "binding": "AI" },
+  "d1_databases": [{ "binding": "DB", "database_name": "pez-db", "database_id": "fb990f60-dd3f-43d0-b8cd-32445d19afe8" }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "media-gateway" }],
+  "queues": {
+    "producers": [{ "binding": "PEDIDOS", "queue": "pez-tareas" }],
+    "consumers": [{ "queue": "pez-tareas", "max_batch_size": 1, "max_batch_timeout": 1, "max_concurrency": 5, "max_retries": 0 }]
+  },
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "vars": { "BASE_PUBLICA": "https://media-gateway.nicolas-f-gallo.workers.dev" },
+  "limits": { "cpu_ms": 300000 },
+  "observability": { "enabled": true }
+}
