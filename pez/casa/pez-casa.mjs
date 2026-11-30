@@ -1,18 +1,19 @@
 // pez-casa — corre en la PC de Nico y hace las tareas web de pez que los sitios bloquean en la nube.
-// Sale a internet con la conexión de la casa y un Chrome propio (perfil aparte, persistente: si una vez
+// Sale a internet con la conexión de la casa y un Chrome propio (perfil en ./perfil-chrome, persistente: si una vez
 // iniciás sesión a mano en un sitio, queda guardada). Las decisiones las toma pez en Cloudflare.
 //
 // Uso:  node pez-casa.mjs            (queda esperando tareas)
 //       node pez-casa.mjs --abrir    (abre el Chrome de pez-casa para iniciar sesión a mano en sitios)
-// Config: ~/.pez-casa/config.json  {"url":"https://pez.nicolas-f-gallo.workers.dev","token":"...","headless":true}
+// Config: config.json en la misma carpeta que este archivo  {"url":"https://pez.nicolas-f-gallo.workers.dev","token":"...","headless":true}
 
 import { chromium } from "playwright-core";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const VERSION = "1.0";
-const DIR = path.join(os.homedir(), ".pez-casa");
+const VERSION = "1.1";
+// Todo vive en la carpeta del programa (config.json y el perfil de Chrome).
+const DIR = process.env.PEZ_CASA_DIR || path.dirname(fileURLToPath(import.meta.url));
 const CFG = JSON.parse(fs.readFileSync(path.join(DIR, "config.json"), "utf8"));
 const PERFIL = path.join(DIR, "perfil-chrome");
 const ESCALONES = 3;
