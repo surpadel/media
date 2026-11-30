@@ -176,7 +176,13 @@ async function porAgente(page, t) {
 
 async function main() {
   const abrir = process.argv.includes("--abrir");
-  const ctx = await chromium.launchPersistentContext(PERFIL, { channel: "chrome", headless: abrir ? false : CFG.headless !== false, viewport: { width: 1366, height: 900 }, locale: "es-AR" });
+  const opciones = { headless: abrir ? false : CFG.headless !== false, viewport: { width: 1366, height: 900 }, locale: "es-AR" };
+  let ctx;
+  for (const channel of [CFG.navegador, "chrome", "msedge"].filter(Boolean)) {
+    try { ctx = await chromium.launchPersistentContext(PERFIL, { ...opciones, channel }); log("navegador:", channel); break; }
+    catch (e) { log(`no pude abrir ${channel}:`, String(e.message || e).split("\n")[0]); }
+  }
+  if (!ctx) throw new Error("No encontré Chrome ni Edge instalados.");
   if (abrir) { log("Chrome de pez-casa abierto: iniciá sesión en los sitios que quieras y cerralo."); await new Promise(r => ctx.on("close", r)); return; }
   log(`pez-casa ${VERSION} esperando tareas de ${CFG.url}`);
   for (;;) {
