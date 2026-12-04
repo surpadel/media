@@ -16,3 +16,12 @@ Receta:
 `{nombre}` = ruta local de cada entrada, `{salida}` = archivo final, `{tmp}` = carpeta para intermedios.
 Solo se ejecutan `ffmpeg` y `ffprobe`. Despliegue: workflow "Desplegar reel-render" (necesita los
 secretos `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`).
+
+## Alarma de 15 minutos (4/12/2026)
+Cada container anota en el KV `instancia:<id del DO>` cuándo arrancó y lo borra al apagarse. Un cron del
+Worker (cada 5 min) revisa esas claves: si una instancia lleva más de `ALERTA_MINUTOS` (15) prendida, la
+apaga con `destroy()`, marca su trabajo como `fallido`, deja `alarma:<fecha>` en el KV y manda un mail
+desde `ALERTA_DE` a `ALERTA_PARA` (secreto del Worker; tiene que ser una dirección verificada en Email Routing).
+Para probarla con otro límite, mandar a la cola `{"tipo": "revisar-alarma", "limite_min": 1}`.
+Se evaluó achicar el container y reusarlo entre trabajos: con el uso actual (≈ 7 GiB-hora/mes) entra en lo
+incluido en Workers Paid, así que no se hizo.

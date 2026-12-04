@@ -21,6 +21,13 @@
       { "queue": "reel-render", "max_batch_size": 1, "max_concurrency": 5, "max_retries": 1 }
     ]
   },
-  "vars": { "BASE_PUBLICA": "https://media-gateway.nicolas-f-gallo.workers.dev/f/" },
+  "vars": {
+    "BASE_PUBLICA": "https://media-gateway.nicolas-f-gallo.workers.dev/f/",
+    "ALERTA_DE": "alertas@nuevecerebros.com",
+    "ALERTA_MINUTOS": "15"
+  },
+  // ALERTA_PARA es un secreto (el repo es público).
+  "send_email": [{ "name": "MAIL" }],
+  "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true }
 }

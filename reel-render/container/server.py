@@ -24,7 +24,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PERMITIDOS = {"ffmpeg", "ffprobe"}
 TIPOS = {".mp4": "video/mp4", ".mov": "video/quicktime", ".png": "image/png",
-         ".jpg": "image/jpeg", ".webm": "video/webm", ".mp3": "audio/mpeg", ".m4a": "audio/mp4"}
+         ".jpg": "image/jpeg", ".webm": "video/webm", ".mp3": "audio/mpeg", ".m4a": "audio/mp4",
+         ".ogg": "audio/ogg", ".opus": "audio/ogg", ".webp": "image/webp"}
 
 
 def bajar(url, destino):
